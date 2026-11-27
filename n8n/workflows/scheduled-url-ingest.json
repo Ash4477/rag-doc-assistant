@@ -1,0 +1,159 @@
+{
+  "name": "RAG - Scheduled RSS / URL list ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "5a7170f1-2ed0-42b5-aa1d-e4f8e5b865a8",
+      "name": "Every 6 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://example.com/feed.xml",
+        "options": {}
+      },
+      "id": "0121ea45-60bc-405f-bbbb-94802a47111b",
+      "name": "Read RSS feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        220,
+        200
+      ],
+      "notes": "Replace with your feed. Each item's link is downloaded by the API (PDF, HTML or text)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Map RSS items to the ingest API body. Re-polling is safe: identical content is de-duplicated.\nreturn $input.all()\n  .filter((item) => item.json.link)\n  .slice(0, 20)\n  .map((item) => ({\n    json: {\n      fileUrl: item.json.link,\n      filename: (item.json.link.split('/').pop() || 'feed-item').slice(0, 200),\n      title: item.json.title || undefined,\n      source: 'rss',\n    },\n  }));"
+      },
+      "id": "cf392466-b20b-4298-9eac-d2e6f328d886",
+      "name": "Map feed items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Static list of documents to keep in sync. Edit this list (or replace it with a Google Sheet / HTTP node).\nconst urls = [\n  { fileUrl: 'https://example.com/docs/employee-handbook.pdf', title: 'Employee Handbook' },\n  { fileUrl: 'https://example.com/docs/security-policy.pdf', title: 'Security Policy' },\n];\nreturn urls.map((u) => ({\n  json: { ...u, filename: u.fileUrl.split('/').pop(), source: 'url-list' },\n}));"
+      },
+      "id": "a6cda5d0-5a41-4ae8-9014-06e246d4ae88",
+      "name": "URL list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RAG_API_URL || 'http://api:3000' }}/api/ingest/url",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-ingest-secret",
+              "value": "={{ $env.INGEST_SHARED_SECRET }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "bb8d8731-80b7-4ea4-b163-27729645dd7e",
+      "name": "POST to RAG API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "Ingestion is idempotent (content-hash de-duplication), so retries are safe."
+    }
+  ],
+  "connections": {
+    "Every 6 hours": {
+      "main": [
+        [
+          {
+            "node": "Read RSS feed",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "URL list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read RSS feed": {
+      "main": [
+        [
+          {
+            "node": "Map feed items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map feed items": {
+      "main": [
+        [
+          {
+            "node": "POST to RAG API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "URL list": {
+      "main": [
+        [
+          {
+            "node": "POST to RAG API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
