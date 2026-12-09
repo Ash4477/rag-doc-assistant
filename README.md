@@ -1,5 +1,7 @@
 # Document Q&A Assistant (RAG)
 
+![Document Q&A answering a question with a cited page from a policy PDF](https://www.adilferoze.tech/previews/rag-doc-assistant.webp)
+
 Upload PDFs and ask questions about them. The assistant answers **only from your documents** and cites
 every claim inline, for example `[Remote Work Policy p.2]`. Each citation is a clickable chip that shows
 the exact source passage and page.
